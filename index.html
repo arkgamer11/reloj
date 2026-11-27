@@ -138,6 +138,15 @@
     #nowView { gap:6px; justify-content:flex-start; }
     #art { width:min(30%, 22vh); }
   }
+  .moreBox { display:flex; flex-direction:column; align-items:center; gap:10px; padding-top:8px; }
+  #miniBar { display:flex; align-items:center; gap:8px; }
+  #miniTitle { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; font-weight:800; }
+  #miniBar button { flex:none; min-width:48px; }
+  #tabs { flex-wrap:nowrap; gap:6px; }
+  #tabs button { font-size:13px; padding:4px 11px; white-space:nowrap; }
+  main.min { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; }
+  main.min #spotify { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); gap:6px; border-radius:22px 22px 0 0; }
+  main.min .big { font-size:clamp(56px, min(24cqi, 36vh), 260px); }
 </style>
 </head>
 <body>
@@ -210,6 +219,13 @@
     <div class="row tabs" id="tabs" hidden>
       <button type="button" id="tabNow">Sonando</button>
       <button type="button" id="tabSearch">Cambiar música</button>
+      <button type="button" id="minBtn">Minimizar ▾</button>
+    </div>
+
+    <div id="miniBar" hidden>
+      <span id="miniTitle">Spotify</span>
+      <button type="button" class="main" id="miniToggle" aria-label="Reproducir">▶</button>
+      <button type="button" id="expand" aria-label="Mostrar Spotify">▴</button>
     </div>
 
     <div id="nowView" hidden>
@@ -225,9 +241,14 @@
         <button type="button" class="main" id="toggle">Reproducir</button>
         <button type="button" id="next">Siguiente</button>
       </div>
-      <a class="open" id="npLink" target="_blank" rel="noopener" hidden>Abrir en Spotify</a>
-      <div class="row" id="devices"></div>
-      <button type="button" id="logout">Desconectar</button>
+      <details id="more">
+        <summary>Más</summary>
+        <div class="moreBox">
+          <a class="open" id="npLink" target="_blank" rel="noopener" hidden>Abrir en Spotify</a>
+          <div class="row" id="devices"></div>
+          <button type="button" id="logout">Desconectar</button>
+        </div>
+      </details>
     </div>
 
     <div id="searchView" hidden>
@@ -456,12 +477,15 @@
   }
 
   /* ---------- Spotify: reproducción ---------- */
-  let now = null, tab = 'now', timer = null, devicesAt = 0;
+  let now = null, tab = 'now', timer = null, devicesAt = 0, mini = store.get('mini') === '1';
   const mmss = ms => Math.floor(ms / 60000) + ':' + pad(Math.floor(ms / 1000) % 60);
   function route() {
     const hasId = !!clientId(), on = hasId && !!tokens;
     $('setupView').hidden = hasId; $('loginView').hidden = !hasId || on; $('tabs').hidden = !on;
-    $('nowView').hidden = !on || tab !== 'now'; $('searchView').hidden = !on || tab !== 'search';
+    const small = on && mini;
+    document.querySelector('main').classList.toggle('min', small);
+    $('miniBar').hidden = !small; if (small) $('tabs').hidden = true;
+    $('nowView').hidden = !on || small || tab !== 'now'; $('searchView').hidden = !on || small || tab !== 'search';
     $('tabNow').setAttribute('aria-pressed', tab === 'now'); $('tabSearch').setAttribute('aria-pressed', tab === 'search');
   }
   function paintProgress() {
@@ -475,9 +499,12 @@
   function paintNow() {
     const item = now && now.item;
     $('toggle').textContent = now && now.is_playing ? 'Pausar' : 'Reproducir';
+    $('miniToggle').textContent = now && now.is_playing ? '❚❚' : '▶';
+    $('miniToggle').setAttribute('aria-label', $('toggle').textContent);
+    $('miniTitle').textContent = item ? item.name : 'Nada sonando';
     if (!item) {
       $('title').textContent = now && now.is_playing ? 'Spotify no entrega los datos' : 'Nada sonando';
-      $('sub').textContent = now && now.device ? now.device.name : 'Pon música en Spotify o elige un dispositivo.';
+      $('sub').textContent = now && now.device ? now.device.name : 'Pon música en Spotify o elige un dispositivo en Más.';
       $('art').hidden = $('progress').hidden = $('npLink').hidden = true;
       return;
     }
@@ -519,7 +546,10 @@
   }
   async function run(action) {
     try { say(''); await action(); devicesAt = 0; }
-    catch (e) { flash(explain(e)); if (e.status === 404) showDevices().catch(() => {}); }
+    catch (e) {
+      flash(explain(e));
+      if (e.status === 404) { setMini(false); tab = 'now'; route(); $('more').open = true; showDevices().catch(() => {}); }
+    }
     clearTimeout(timer); timer = setTimeout(poll, 700);
   }
   // Si no hay dispositivo activo, usa el último conocido o el primero disponible
@@ -534,6 +564,10 @@
     }
   }
   $('toggle').onclick = () => run(() => now && now.is_playing ? api('PUT', '/me/player/pause') : play());
+  const setMini = v => { mini = v; store.set('mini', v ? '1' : '0'); route(); };
+  $('minBtn').onclick = () => setMini(true);
+  $('expand').onclick = () => setMini(false);
+  $('miniToggle').onclick = () => $('toggle').click();
   $('next').onclick = () => run(() => api('POST', '/me/player/next'));
   $('prev').onclick = () => run(() => api('POST', '/me/player/previous'));
   $('logout').onclick = () => logout('');

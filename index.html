@@ -147,6 +147,23 @@
   main.min { grid-template-columns:minmax(0,1fr); grid-template-rows:minmax(0,1fr) auto; }
   main.min #spotify { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); gap:6px; border-radius:22px 22px 0 0; }
   main.min .big { font-size:clamp(56px, min(24cqi, 36vh), 260px); }
+  /* La carátula usa todo el espacio libre */
+  #artBox { flex:1 1 0; align-self:stretch; min-height:150px; container-type:size; display:grid; place-items:center; }
+  #artBox:has(#art[hidden]) { display:none; }
+  #artBox #art { width:min(100cqw, 100cqh, 520px); height:min(100cqw, 100cqh, 520px); }
+  @media (max-width:700px), (orientation:portrait) and (max-width:1000px) {
+    main:not(.min) .big { font-size:clamp(44px, min(21cqi, 11vh), 130px); }
+    #nowView { gap:7px; }
+  }
+  @media (orientation:landscape) and (max-height:500px) {
+    main:not(.min) { grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr); }
+    #nowView { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); grid-auto-rows:max-content; align-content:center; justify-items:center; column-gap:12px; }
+    #nowView[hidden] { display:none; }
+    #artBox { grid-column:1; grid-row:1 / span 6; align-self:center; height:min(70vh, 260px); width:100%; min-height:0; }
+    #nowView:has(#art:not([hidden])) > :not(#artBox) { grid-column:2; }
+    #nowView:has(#art[hidden]) > * { grid-column:1 / -1; }
+    #progress { width:100%; }
+  }
 </style>
 </head>
 <body>
@@ -229,7 +246,7 @@
     </div>
 
     <div id="nowView" hidden>
-      <img id="art" alt="Carátula" hidden>
+      <div id="artBox"><img id="art" alt="Carátula" hidden></div>
       <div class="title" id="title" aria-live="polite">Conectando…</div>
       <div class="sub" id="sub"></div>
       <div id="progress" hidden>
@@ -512,7 +529,7 @@
     const who = item.artists ? item.artists.map(a => a.name).join(', ') : (item.show && item.show.name) || '';
     $('sub').textContent = [who, now.device && now.device.name].filter(Boolean).join(' · ');
     const images = (item.album && item.album.images) || item.images || [];
-    const cover = images[1] || images[0];
+    const cover = images[0];
     if (cover) { if ($('art').getAttribute('src') !== cover.url) $('art').src = cover.url; $('art').hidden = false; }
     else $('art').hidden = true;
     const link = item.external_urls && item.external_urls.spotify;
